@@ -65,3 +65,19 @@ Logs should show the RPC chain ID as 99901 and advancing block heights. SQLite i
 A dedicated GitHub Actions workflow deploys this directory to `/opt/elysium-monitor` when this feature branch is updated. It preserves `wallets.txt`, the SQLite data directory, the virtual environment, and `/etc/elysium-monitor.env`; it does not deploy or restart any other service.
 
 Deployment verification: the workflow must report the dedicated `elysium-monitor.service` as active before deployment is considered successful.
+
+
+## Manual batch-sell paper simulation (no live transactions)
+
+```bash
+# Fill wallet_positions.csv with public addresses and each wallet's current TOKEN balance.
+# Example CSV columns: address,token_balance
+.venv/bin/python batch_paper_sell.py --percent 50
+```
+
+The simulator processes each wallet sequentially against a virtual constant-product pool and prints each wallet's hypothetical TOKEN sold and HYPE proceeds. To send the report to the configured Telegram destination, add `--telegram` and one or more `--env-file` arguments pointing to existing protected environment files.
+
+- This is a paper simulation only. It does not query token balances, request wallet signatures, use private keys, approve tokens, or broadcast transactions.
+- The included `wallet_positions.csv` is only a template. Populate it with public addresses and independently verified token balances before running.
+- Results are estimates under the supplied virtual reserves and fee; they are not executable quotes.
+- Live multi-wallet trading is not enabled by this tool.
