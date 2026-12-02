@@ -1,0 +1,98 @@
+name: Deploy Elysium Read-only Monitor
+
+on:
+  push:
+    branches:
+      - feature/elysium-monitor
+    paths:
+      - "elysium-monitor/**"
+      - ".github/workflows/deploy-elysium-monitor.yml"
+
+concurrency:
+  group: deploy-elysium-monitor-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Require deployment secrets
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          test -n "$SERVER_HOST"
+          test -n "$SERVER_PORT"
+          test -n "$SERVER_USER"
+          test -n "$SERVER_SSH_KEY"
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Python
+        working-directory: elysium-monitor
+        run: |
+          python3 -m py_compile main.py
+          python3 -m pip install -r requirements.txt
+
+      - name: Configure SSH
+        env:
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          touch ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy isolated Elysium directory
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy_key -p $SERVER_PORT -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
+          $SSH "$SERVER_USER@$SERVER_HOST" '
+            set -eu
+            test -f /etc/elysium-monitor.env || {
+              echo "Missing /etc/elysium-monitor.env; refusing to start without dedicated config."
+              exit 20
+            }
+            sudo install -d -o ubuntu -g ubuntu -m 0755 /opt/elysium-monitor
+            sudo install -d -o ubuntu -g ubuntu -m 0755 /opt/elysium-monitor/data
+          '
+
+          rsync -az             --exclude='.venv/'             --exclude='data/'             --exclude='wallets.txt'             --exclude='__pycache__/'             --exclude='*.pyc'             -e "$SSH"             elysium-monitor/             "$SERVER_USER@$SERVER_HOST:/opt/elysium-monitor/"
+
+          $SSH "$SERVER_USER@$SERVER_HOST" '
+            set -eu
+            cd /opt/elysium-monitor
+            if ! command -v python3 >/dev/null 2>&1; then
+              echo "python3 is required"; exit 21
+            fi
+            if ! python3 -m venv --help >/dev/null 2>&1; then
+              sudo apt-get update
+              sudo apt-get install -y python3-venv
+            fi
+            if [ ! -x .venv/bin/python ]; then
+              python3 -m venv .venv
+            fi
+            .venv/bin/pip install --disable-pip-version-check -r requirements.txt
+            touch wallets.txt
+            chmod 0644 wallets.txt
+            .venv/bin/python -m py_compile main.py
+            sudo install -m 0644 elysium-monitor.service /etc/systemd/system/elysium-monitor.service
+            sudo systemctl daemon-reload
+            sudo systemctl enable elysium-monitor.service
+            sudo systemctl restart elysium-monitor.service
+            sleep 5
+            sudo systemctl is-active --quiet elysium-monitor.service
+            sudo systemctl status elysium-monitor.service --no-pager
+            sudo journalctl -u elysium-monitor.service -n 30 --no-pager
+          '
