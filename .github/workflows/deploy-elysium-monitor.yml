@@ -60,12 +60,15 @@ jobs:
           SSH="ssh -i $HOME/.ssh/deploy_key -p $SERVER_PORT -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
           $SSH "$SERVER_USER@$SERVER_HOST" '
             set -eu
-            test -f /etc/elysium-monitor.env || {
-              echo "Missing /etc/elysium-monitor.env; refusing to start without dedicated config."
-              exit 20
-            }
             sudo install -d -o ubuntu -g ubuntu -m 0755 /opt/elysium-monitor
             sudo install -d -o ubuntu -g ubuntu -m 0755 /opt/elysium-monitor/data
+            if [ ! -f /etc/elysium-monitor.env ]; then
+              printf "RPC_URL=https://rpc.elysium.kinetiq.xyz\nEXPECTED_CHAIN_ID=99901\nPOLL_SECONDS=3\n" | sudo tee /etc/elysium-monitor.env >/dev/null
+              sudo chmod 0600 /etc/elysium-monitor.env
+              echo "Created dedicated default config; Telegram credentials are not configured."
+            else
+              echo "Preserving existing dedicated Elysium config."
+            fi
           '
 
           rsync -az             --exclude='.venv/'             --exclude='data/'             --exclude='wallets.txt'             --exclude='__pycache__/'             --exclude='*.pyc'             -e "$SSH"             elysium-monitor/             "$SERVER_USER@$SERVER_HOST:/opt/elysium-monitor/"
