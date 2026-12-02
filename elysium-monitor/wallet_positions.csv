@@ -1,0 +1,4 @@
+address,token_balance
+# Add one public wallet and its TOKEN balance per row.
+# Example: 0x1111111111111111111111111111111111111111,125000
+# Never put private keys or seed phrases here.
