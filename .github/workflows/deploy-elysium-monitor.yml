@@ -3,10 +3,11 @@ name: Deploy Elysium Read-only Monitor
 on:
   push:
     branches:
+      - main
       - feature/elysium-monitor
     paths:
-      - "elysium-monitor/**"
       - ".github/workflows/deploy-elysium-monitor.yml"
+      - "elysium-monitor/**"
 
 concurrency:
   group: deploy-elysium-monitor-production
@@ -32,8 +33,10 @@ jobs:
           test -n "$SERVER_USER"
           test -n "$SERVER_SSH_KEY"
 
-      - name: Check out repository
+      - name: Check out Elysium monitor branch
         uses: actions/checkout@v4
+        with:
+          ref: feature/elysium-monitor
 
       - name: Validate Python
         working-directory: elysium-monitor
