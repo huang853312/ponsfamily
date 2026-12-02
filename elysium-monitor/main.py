@@ -20,6 +20,10 @@ BASE_DIR = Path(__file__).resolve().parent
 RPC_URL = os.getenv("RPC_URL", "https://rpc.elysium.kinetiq.xyz").strip()
 EXPECTED_CHAIN_ID = int(os.getenv("EXPECTED_CHAIN_ID", "99901"))
 POLL_SECONDS = max(1, float(os.getenv("POLL_SECONDS", "3")))
+TOKEN_ADDRESS = os.getenv("TOKEN_CONTRACT_ADDRESS", "").strip().lower()
+DEX_POOL_ADDRESSES = {x.strip().lower() for x in os.getenv("DEX_POOL_ADDRESSES", "").split(",") if x.strip()}
+TOKEN_DECIMALS = max(0, min(36, int(os.getenv("TOKEN_DECIMALS", "18"))))
+TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 TIMEOUT = max(3, int(os.getenv("REQUEST_TIMEOUT_SECONDS", "10")))
 DB_PATH = Path(os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "elysium.db")))
 WALLETS_FILE = Path(os.getenv("WALLETS_FILE", str(BASE_DIR / "wallets.txt")))
@@ -127,8 +131,65 @@ def init_db() -> sqlite3.Connection:
             PRIMARY KEY (block_number, address)
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS seen_token_transfers (
+            tx_hash TEXT NOT NULL,
+            log_index INTEGER NOT NULL,
+            block_number INTEGER NOT NULL,
+            buyer TEXT NOT NULL,
+            token_amount TEXT NOT NULL,
+            PRIMARY KEY (tx_hash, log_index)
+        )
+    """)
     conn.commit()
     return conn
+
+
+
+def topic_address(topic: str) -> str:
+    return "0x" + topic[-40:].lower()
+
+
+def monitor_external_buys(conn: sqlite3.Connection, block_number: int, own_wallets: set[str]) -> None:
+    """Detect token Transfer logs sent directly from configured DEX pools to external buyers."""
+    if not TOKEN_ADDRESS or not ADDRESS_RE.fullmatch(TOKEN_ADDRESS) or not DEX_POOL_ADDRESSES:
+        return
+    logs = rpc("eth_getLogs", [{
+        "fromBlock": hex(block_number),
+        "toBlock": hex(block_number),
+        "address": TOKEN_ADDRESS,
+        "topics": [TRANSFER_TOPIC],
+    }])
+    for item in logs:
+        topics = item.get("topics", [])
+        if len(topics) < 3:
+            continue
+        seller_pool = topic_address(str(topics[1]))
+        buyer = topic_address(str(topics[2]))
+        if seller_pool not in DEX_POOL_ADDRESSES or buyer in own_wallets:
+            continue
+        if buyer == "0x" + "0" * 40 or not ADDRESS_RE.fullmatch(buyer):
+            continue
+        tx_hash = str(item.get("transactionHash", "")).lower()
+        log_index = int(item.get("logIndex", "0x0"), 16)
+        raw_amount = int(item.get("data", "0x0"), 16)
+        amount = Decimal(raw_amount) / (Decimal(10) ** TOKEN_DECIMALS)
+        cursor = conn.execute(
+            "INSERT OR IGNORE INTO seen_token_transfers(tx_hash,log_index,block_number,buyer,token_amount) VALUES(?,?,?,?,?)",
+            (tx_hash, log_index, block_number, buyer, str(amount)),
+        )
+        conn.commit()
+        if cursor.rowcount != 1:
+            continue
+        message = (
+            "🚨 ELYSIUM 外部钱包买入提醒\n"
+            f"买入地址: {buyer}\n"
+            f"获得代币: {amount:,.8f} TOKEN\n"
+            f"区块: #{block_number}\n"
+            f"交易: https://elysium.kinetiq.xyz/explorer/tx/{tx_hash}"
+        )
+        telegram(message)
+        log.warning("External token buy detected buyer=%s amount=%s tx=%s", buyer, amount, tx_hash)
 
 
 def main() -> int:
@@ -145,8 +206,9 @@ def main() -> int:
     head_hex = rpc("eth_blockNumber")
     last_seen = int(head_hex, 16)
     wallets = load_wallets()
+    own_wallets = set(wallets)
     conn = init_db()
-    log.info("Connected to Elysium RPC; chain_id=%s head=%s wallets=%s", chain_id, last_seen, len(wallets))
+    log.info("Connected to Elysium RPC; chain_id=%s head=%s own_wallets=%s token_monitor=%s pools=%s", chain_id, last_seen, len(wallets), bool(TOKEN_ADDRESS), len(DEX_POOL_ADDRESSES))
     telegram(f"Elysium 只读监控已启动\nChain ID: {chain_id}\n当前区块: {last_seen}\n监控公开地址: {len(wallets)}")
 
     # Record a baseline so a fresh install does not flood alerts with historical blocks.
@@ -167,6 +229,7 @@ def main() -> int:
                         "INSERT OR IGNORE INTO blocks(number, block_hash, block_timestamp, transaction_count, observed_at) VALUES(?,?,?,?,?)",
                         (number, block_hash, timestamp, tx_count, observed),
                     )
+                    monitor_external_buys(conn, number, own_wallets)
                     for address in wallets:
                         balance_hex = rpc("eth_getBalance", [address, hex(number)])
                         balance_wei = str(int(balance_hex, 16))
