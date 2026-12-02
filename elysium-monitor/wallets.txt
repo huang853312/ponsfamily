@@ -1,0 +1,2 @@
+# Public EVM wallet addresses only, one per line.
+# Do not put private keys or seed phrases here.
