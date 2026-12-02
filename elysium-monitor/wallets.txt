@@ -1,2 +1,3 @@
 # Public EVM wallet addresses only, one per line.
 # Do not put private keys or seed phrases here.
+0xc061614ed56b413aefad34c3301a22e16aa99d23
