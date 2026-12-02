@@ -63,3 +63,5 @@ Logs should show the RPC chain ID as 99901 and advancing block heights. SQLite i
 
 ## Automated deployment
 A dedicated GitHub Actions workflow deploys this directory to `/opt/elysium-monitor` when this feature branch is updated. It preserves `wallets.txt`, the SQLite data directory, the virtual environment, and `/etc/elysium-monitor.env`; it does not deploy or restart any other service.
+
+Deployment verification: the workflow must report the dedicated `elysium-monitor.service` as active before deployment is considered successful.
