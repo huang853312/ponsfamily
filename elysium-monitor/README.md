@@ -1,0 +1,61 @@
+# Elysium Read-only Monitor
+
+Independent read-only monitor for Elysium (Chain ID 99901). It polls the public JSON-RPC endpoint, records new blocks and configured public wallet balances in SQLite, and optionally sends Telegram alerts.
+
+## Safety
+- Read-only JSON-RPC calls only: `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, and `eth_getBalance`.
+- No private keys, seed phrases, signing, swaps, approvals, or transaction submission.
+- Wallets in `wallets.txt` must be public addresses only.
+- This service does not modify or depend on any other radar/bot service.
+
+## VPS install (Ubuntu)
+Run these commands on the VPS after reviewing this branch:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git python3 python3-venv
+sudo mkdir -p /opt/elysium-monitor
+sudo chown "$USER":"$USER" /opt/elysium-monitor
+git clone --branch feature/elysium-monitor https://github.com/huang853312/ponsfamily.git /tmp/ponsfamily-elysium
+cp -a /tmp/ponsfamily-elysium/elysium-monitor/. /opt/elysium-monitor/
+cd /opt/elysium-monitor
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env
+nano .env
+nano wallets.txt
+```
+
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` if Telegram alerts are wanted. Put one public EVM address per line in `wallets.txt`. Keep `.env` private; never commit it.
+
+Install the service:
+
+```bash
+sudo cp elysium-monitor.service /etc/systemd/system/elysium-monitor.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now elysium-monitor.service
+sudo systemctl status elysium-monitor.service --no-pager
+sudo journalctl -u elysium-monitor.service -n 50 --no-pager
+```
+
+The service uses `/etc/elysium-monitor.env`; create it from the example and secure it:
+
+```bash
+sudo install -m 600 .env.example /etc/elysium-monitor.env
+sudo nano /etc/elysium-monitor.env
+```
+
+Then restart: `sudo systemctl restart elysium-monitor.service`.
+
+## Configuration
+- `RPC_URL`: defaults to `https://rpc.elysium.kinetiq.xyz`
+- `EXPECTED_CHAIN_ID`: defaults to `99901`
+- `POLL_SECONDS`: defaults to `3`
+- `DATABASE_PATH`: defaults to `./data/elysium.db`
+- `WALLETS_FILE`: defaults to `./wallets.txt`
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`: optional
+
+The first run records the current head as a baseline (no historical backfill). Subsequent new blocks are recorded and announced. Wallet balances are sampled when a new block is observed.
+
+## Verify
+Logs should show the RPC chain ID as 99901 and advancing block heights. SQLite is stored at `data/elysium.db`.
