@@ -71,7 +71,7 @@ jobs:
             fi
           '
 
-          rsync -az             --exclude='.venv/'             --exclude='data/'             --exclude='wallets.txt'             --exclude='__pycache__/'             --exclude='*.pyc'             -e "$SSH"             elysium-monitor/             "$SERVER_USER@$SERVER_HOST:/opt/elysium-monitor/"
+          rsync -az             --exclude='.venv/'             --exclude='data/'             --exclude='__pycache__/'             --exclude='*.pyc'             -e "$SSH"             elysium-monitor/             "$SERVER_USER@$SERVER_HOST:/opt/elysium-monitor/"
 
           $SSH "$SERVER_USER@$SERVER_HOST" '
             set -eu
