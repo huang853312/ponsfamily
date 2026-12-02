@@ -59,3 +59,7 @@ The first run records the current head as a baseline (no historical backfill). S
 
 ## Verify
 Logs should show the RPC chain ID as 99901 and advancing block heights. SQLite is stored at `data/elysium.db`.
+
+
+## Automated deployment
+A dedicated GitHub Actions workflow deploys this directory to `/opt/elysium-monitor` when this feature branch is updated. It preserves `wallets.txt`, the SQLite data directory, the virtual environment, and `/etc/elysium-monitor.env`; it does not deploy or restart any other service.
