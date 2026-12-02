@@ -41,7 +41,7 @@ def read_positions(path: Path) -> list[tuple[str, Decimal]]:
             raise SystemExit("CSV must contain columns: address,token_balance")
         for line_no, row in enumerate(reader, 2):
             address = (row.get("address") or "").strip()
-            if not address:
+            if not address or address.startswith("#"):
                 continue
             if not ADDRESS_RE.fullmatch(address):
                 raise SystemExit(f"Invalid public address at CSV line {line_no}")
