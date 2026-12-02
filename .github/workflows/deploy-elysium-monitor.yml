@@ -98,4 +98,5 @@ jobs:
             sudo systemctl is-active --quiet elysium-monitor.service
             sudo systemctl status elysium-monitor.service --no-pager
             sudo journalctl -u elysium-monitor.service -n 30 --no-pager
+            sudo .venv/bin/python paper_trader.py --env-file /etc/robinhood-radar.env --env-file /etc/elysium-monitor.env
           '
