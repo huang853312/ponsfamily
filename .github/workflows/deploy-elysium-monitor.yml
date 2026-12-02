@@ -38,8 +38,14 @@ jobs:
       - name: Validate Python
         working-directory: elysium-monitor
         run: |
-          python3 -m py_compile main.py
+          python3 -m py_compile main.py batch_paper_sell.py paper_trader.py
           python3 -m pip install -r requirements.txt
+          cat > /tmp/elysium-paper-positions.csv <<'EOF'
+          address,token_balance
+          0x1111111111111111111111111111111111111111,1000000
+          0x2222222222222222222222222222222222222222,2500000
+          EOF
+          python3 batch_paper_sell.py --positions /tmp/elysium-paper-positions.csv --percent 50
 
       - name: Configure SSH
         env:
