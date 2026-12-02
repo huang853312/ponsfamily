@@ -3,7 +3,7 @@
 Independent read-only monitor for Elysium (Chain ID 99901). It polls the public JSON-RPC endpoint, records new blocks and configured public wallet balances in SQLite, and optionally sends Telegram alerts.
 
 ## Safety
-- Read-only JSON-RPC calls only: `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, and `eth_getBalance`.
+- Read-only JSON-RPC calls only: `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBalance`, and `eth_getLogs`.
 - No private keys, seed phrases, signing, swaps, approvals, or transaction submission.
 - Wallets in `wallets.txt` must be public addresses only.
 - This service does not modify or depend on any other radar/bot service.
@@ -54,6 +54,14 @@ Then restart: `sudo systemctl restart elysium-monitor.service`.
 - `DATABASE_PATH`: defaults to `./data/elysium.db`
 - `WALLETS_FILE`: defaults to `./wallets.txt`
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`: optional
+- `TOKEN_CONTRACT_ADDRESS`: token contract to monitor; empty disables token-buy alerts
+- `TOKEN_DECIMALS`: token decimals, defaults to `18`
+- `DEX_POOL_ADDRESSES`: comma-separated DEX pool contract addresses; only token transfers directly from these pools are treated as buys
+
+### External-buy Telegram alerts
+For each new block, the monitor checks ERC-20 `Transfer` logs for the configured token. A transfer is alerted only when its sender is one of the configured DEX pools and its recipient is not in `wallets.txt`. Your own wallets are therefore excluded from external-buy alerts. Each transaction log is stored with a unique transaction-hash/log-index key to prevent duplicate alerts.
+
+**Before enabling alerts:** after deploying the token and creating its liquidity pool, set `TOKEN_CONTRACT_ADDRESS`, `TOKEN_DECIMALS`, and the actual DEX pool address(es) in `/etc/elysium-monitor.env`. Add every wallet you control—including the deployer and liquidity-provider wallets—to `wallets.txt`. At present only the public address already supplied by the user is listed; the 30 paper-simulation addresses are dummy fixtures and must not be treated as owned wallets. This first implementation detects direct pool-to-buyer token transfers; routed or aggregator buys that do not emit a direct pool-to-buyer transfer may need additional DEX-specific decoding.
 
 The first run records the current head as a baseline (no historical backfill). Subsequent new blocks are recorded and announced. Wallet balances are sampled when a new block is observed.
 
